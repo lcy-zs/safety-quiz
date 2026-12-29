@@ -3,67 +3,53 @@ window.QUIZ_DATA = {
   "hall": "公共安全体验馆",
   "testSize": 10,
   "perScore": 10,
-  "allSlug": "quanbu",
-  "allName": "综合挑战",
   "zones": [
    {
     "name": "模拟水炮灭火",
-    "slug": "shuipao",
     "count": 18
    },
    {
     "name": "用电安全",
-    "slug": "yongdian",
     "count": 18
    },
    {
     "name": "交通安全",
-    "slug": "jiaotong",
     "count": 18
    },
    {
     "name": "国防科普",
-    "slug": "guofang",
     "count": 14
    },
    {
     "name": "电信诈骗",
-    "slug": "zhapian",
     "count": 16
    },
    {
     "name": "生命健康",
-    "slug": "shengming",
     "count": 20
    },
    {
     "name": "燃气安全",
-    "slug": "ranqi",
     "count": 16
    },
    {
     "name": "防溺水",
-    "slug": "nishui",
     "count": 16
    },
    {
     "name": "烟雾模拟",
-    "slug": "yanwu",
     "count": 16
    },
    {
     "name": "消防安全",
-    "slug": "xiaofang",
     "count": 20
    },
    {
     "name": "自然灾害",
-    "slug": "zaihai",
     "count": 18
    },
    {
     "name": "校园安全",
-    "slug": "xiaoyuan",
     "count": 18
    }
   ]

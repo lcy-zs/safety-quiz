@@ -7,47 +7,28 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="format-detection" content="telephone=no">
 <title>公共安全体验馆 · 扫码答题</title>
-<link rel="stylesheet" href="css/style.css?v=20261229a">
+<link rel="stylesheet" href="css/style.css?v=20261229b">
 </head>
 <body>
 <canvas id="stars" aria-hidden="true"></canvas>
 
 <div class="wrap">
 
-  <!-- 首页：选展区 -->
-  <section class="screen screen-home" id="screen-home" hidden>
+  <!-- 开始页 -->
+  <section class="screen screen-start" id="screen-start" hidden>
     <div class="brand"><i></i>公共安全体验馆 · 扫码答题</div>
     <h1 class="title">公共安全答题</h1>
-    <p class="sub">逛到哪个展区，就扫那个展区的二维码。<br>也可以直接点下面的展区开始。</p>
+    <p class="sub">逛完 12 个展区，测一测你记住了多少安全知识。</p>
 
     <ul class="facts">
-      <li><b>10</b><span>题 · 随机抽取</span></li>
-      <li><b>100</b><span>分 · 每题 10 分</span></li>
-      <li><b>不限时</b><span>中途退出可继续</span></li>
-      <li><b>1 次</b><span>每个展区提交后锁定</span></li>
-    </ul>
-
-    <button class="zbtn wide" id="zone-all" type="button"></button>
-    <p class="sec-title">各展区答题（每个二维码一个展区）</p>
-    <div class="zone-list" id="zone-list"></div>
-    <p class="hint">题目每次随机抽取，选项顺序也会打乱</p>
-  </section>
-
-  <!-- 某展区开始页 -->
-  <section class="screen screen-start" id="screen-zone" hidden>
-    <div class="brand"><i></i>公共安全体验馆 · 扫码答题</div>
-    <h1 class="title" id="z-title"></h1>
-    <p class="sub" id="z-sub"></p>
-
-    <ul class="facts">
-      <li><b>10</b><span>题 · 从题库随机抽</span></li>
+      <li><b>10</b><span>题 · 12 个展区里抽 10 个，每区 1 题</span></li>
       <li><b>100</b><span>分 · 每题 10 分</span></li>
       <li><b>不限时</b><span>中途退出可继续</span></li>
       <li><b>1 次</b><span>提交后不可重答</span></li>
     </ul>
 
     <button class="btn primary big" id="btn-start">开始答题</button>
-    <a class="back" id="z-back" href="./">← 换个展区</a>
+    <p class="hint">题目每次随机抽取，选项顺序也会打乱</p>
   </section>
 
   <!-- 答题页 -->
@@ -99,7 +80,7 @@
 
       <div class="zones" id="r-zones"></div>
 
-      <div class="lock" id="r-lock">成绩已记录，本展区不能再次作答</div>
+      <div class="lock" id="r-lock">成绩已记录，本设备不能再次作答</div>
 
       <div class="review-head">
         <h3>答题回顾</h3>
@@ -109,8 +90,6 @@
         </div>
       </div>
       <div class="review" id="r-review"></div>
-
-      <a class="home-link" id="r-home" href="./">去答其他展区 →</a>
     </div>
   </section>
 
@@ -130,7 +109,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/questions.js?v=20261229a"></script>
-<script src="js/app.js?v=20261229a"></script>
+<script src="js/questions.js?v=20261229b"></script>
+<script src="js/app.js?v=20261229b"></script>
 </body>
 </html>

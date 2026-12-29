@@ -9,29 +9,20 @@
 
   var META = DATA.meta;
   var BANK = DATA.bank;
+  var ZONES = Object.keys(BANK);
   var TOTAL = META.testSize;
   var PER = META.perScore;
-  var PREFIX = 'anquan_quiz_v1_';   // 每个展区各自存一份 → 扫不同二维码互不影响
+  var KEY = 'anquan_quiz_v1';
   var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   var DIFF_CLASS = { '易': 'easy', '中': 'mid', '难': 'hard' };
   var RING_C = 2 * Math.PI * 60;
 
   var $ = function (s) { return document.querySelector(s); };
   var BY_ID = {};
-  Object.keys(BANK).forEach(function (z) {
+  ZONES.forEach(function (z) {
     BANK[z].forEach(function (q) { BY_ID[q.id] = q; });
   });
 
-  // 展区表（含「综合挑战」）
-  var ZONES = META.zones.map(function (z) {
-    return { name: z.name, slug: z.slug, count: z.count, all: false };
-  });
-  var ALL_ZONE = { name: META.allName, slug: META.allSlug, count: Object.keys(BY_ID).length, all: true };
-  var ZONE_BY_SLUG = {};
-  ZONES.forEach(function (z) { ZONE_BY_SLUG[z.slug] = z; });
-  ZONE_BY_SLUG[ALL_ZONE.slug] = ALL_ZONE;
-
-  var current = null;      // 当前答的展区
   var state = null;
   var storageOk = true;
   var advanceTimer = null;
@@ -64,19 +55,18 @@
     toastTimer = setTimeout(function () { el.classList.remove('on'); }, 1900);
   }
 
-  /* ───────── 存档（按展区各一份） ───────── */
-  function keyOf(slug) { return PREFIX + slug; }
-  function peek(slug) {
+  /* ───────── 存档 ───────── */
+  function peek() {
     try {
-      var raw = localStorage.getItem(keyOf(slug));
+      var raw = localStorage.getItem(KEY);
       if (!raw) return null;
       var s = JSON.parse(raw);
       if (!s || s.v !== 1 || !Array.isArray(s.paper)) return null;
       return s;
     } catch (e) { return null; }
   }
-  function load(slug) {
-    var s = peek(slug);
+  function load() {
+    var s = peek();
     if (!s || s.paper.length !== TOTAL) return null;
     for (var i = 0; i < s.paper.length; i++) {
       var it = s.paper[i];
@@ -87,20 +77,11 @@
     return s;
   }
   function save() {
-    try { localStorage.setItem(keyOf(state.zone), JSON.stringify(state)); }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { storageOk = false; }
   }
 
-  /* ───────── 抽题 ───────── */
-  function poolOf(zone) {
-    if (zone.all) {
-      var all = [];
-      Object.keys(BANK).forEach(function (z) { BANK[z].forEach(function (q) { all.push(q); }); });
-      return all;
-    }
-    return BANK[zone.name] || [];
-  }
-
+  /* ───────── 抽题：12 个展区随机抽 10 个，每区 1 题（2 个区不出） ───────── */
   function difficultyTargets(pool) {
     var cnt = {}, total = 0;
     pool.forEach(function (q) {
@@ -120,87 +101,66 @@
     return target;
   }
 
-  // 从候选里挑一道：优先补最缺的难度档
-  function pickFrom(pool, used, targets) {
+  // 在本展区的候选里挑 1 道：优先补最缺的难度档
+  function pickOne(cand, used, targets) {
     var bestDiff = null, bestNeed = -Infinity;
     Object.keys(targets).forEach(function (d) {
       var need = targets[d] - (used[d] || 0);
       if (need <= 0) return;
-      var has = false;
-      for (var i = 0; i < pool.length; i++) {
-        if (pool[i].diff === d) { has = true; break; }
+      for (var i = 0; i < cand.length; i++) {
+        if (cand[i].diff === d) {
+          if (need > bestNeed) { bestNeed = need; bestDiff = d; }
+          break;
+        }
       }
-      if (!has) return;
-      if (need > bestNeed) { bestNeed = need; bestDiff = d; }
     });
-    var idx, i;
+    var pool = cand;
     if (bestDiff !== null) {
-      var cand = [];
-      for (i = 0; i < pool.length; i++) if (pool[i].diff === bestDiff) cand.push(i);
-      idx = cand[Math.floor(Math.random() * cand.length)];
-    } else {
-      idx = Math.floor(Math.random() * pool.length);
+      pool = cand.filter(function (q) { return q.diff === bestDiff; });
     }
-    return idx;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  function buildPaper(zone) {
-    var pool = shuffle(poolOf(zone).slice());
-    var targets = difficultyTargets(pool);
+  function buildPaper() {
+    // 1. 12 个展区洗牌，取前 10 个 → 每区最多 1 题，必有 2 个区不出
+    var chosen = shuffle(ZONES.slice()).slice(0, TOTAL);
+    // 2. 难度配比按这 10 个展区合起来的池子算
+    var allPool = [];
+    chosen.forEach(function (z) { allPool = allPool.concat(BANK[z]); });
+    var targets = difficultyTargets(allPool);
     var used = {};
     Object.keys(targets).forEach(function (d) { used[d] = 0; });
 
+    // 3. 每个选中的展区各出 1 题，选项顺序打乱（判断题保持「正确/错误」）
     var paper = [];
-    for (var k = 0; k < TOTAL && pool.length; k++) {
-      var q = pool.splice(pickFrom(pool, used, targets), 1)[0];
+    chosen.forEach(function (z) {
+      var q = pickOne(BANK[z], used, targets);
       used[q.diff] = (used[q.diff] || 0) + 1;
       var order = q.opts.map(function (_, i) { return i; });
-      if (q.type !== '判断') shuffle(order);   // 判断题保持「正确/错误」顺序
-      paper.push({ id: q.id, zone: q.zone, order: order });
-    }
+      if (q.type !== '判断') shuffle(order);
+      paper.push({ id: q.id, zone: z, order: order });
+    });
     return paper;
   }
 
-  /* ───────── 首页展区列表 ───────── */
-  function statusInfo(slug) {
-    var s = peek(slug);
-    if (!s) return { cls: '', text: '' };
-    if (s.submitted && s.result) return { cls: 'done', text: '已完成 · ' + (s.result.score || 0) + ' 分' };
-    return { cls: 'doing', text: '继续答题' };
+  /* ───────── 开始 / 恢复 ───────── */
+  function startQuiz() {
+    state = {
+      v: 1,
+      paper: buildPaper(), answers: {}, idx: 0,
+      startedAt: Date.now(), submitted: false
+    };
+    save();
+    showScreen('quiz');
+    renderQuestion();
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  function renderHome() {
-    var info = statusInfo(ALL_ZONE.slug);
-    $('#zone-all').innerHTML =
-      '<span class="zl"><span class="zn">' + esc(ALL_ZONE.name) + '</span>' +
-      '<span class="zm">全部 ' + ALL_ZONE.count + ' 题 · 12 个展区一起抽</span></span>' +
-      '<span class="zs ' + info.cls + '">' + (info.text || '随机 ' + TOTAL + ' 题') + '</span>';
-
-    var html = '';
-    ZONES.forEach(function (z) {
-      var st = statusInfo(z.slug);
-      html += '<button class="zbtn" type="button" data-slug="' + esc(z.slug) + '">' +
-        '<span class="zn">' + esc(z.name) + '</span>' +
-        '<span class="zm">' + z.count + ' 题 · 抽 ' + TOTAL + '</span>' +
-        '<span class="zs ' + st.cls + '">' + (st.text || '未答题') + '</span></button>';
-    });
-    $('#zone-list').innerHTML = html;
-  }
-
-  /* ───────── 进入某个展区 ───────── */
-  function openZone(zone, keepUrl) {
-    current = zone;
-    if (!keepUrl) {
-      try { history.replaceState(null, '', '?z=' + zone.slug); } catch (e) {}
-    }
-    $('#z-back').setAttribute('href', './');
-    $('#r-home').setAttribute('href', './');
-
-    state = load(zone.slug);
+  function enter() {
+    state = load();
     if (state && state.submitted && state.result) {
       showScreen('result');
       renderResult();
-      window.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
     if (state && state.paper) {
@@ -208,28 +168,9 @@
       if (un !== -1) state.idx = un;
       showScreen('quiz');
       renderQuestion();
-      window.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
-
-    $('#z-title').textContent = zone.name;
-    $('#z-sub').textContent = zone.all
-      ? '从 12 个展区的 ' + zone.count + ' 道题里随机抽 ' + TOTAL + ' 道，看你是不是全场最懂安全的人。'
-      : '本展区题库 ' + zone.count + ' 道，随机抽 ' + TOTAL + ' 道；答完看成绩和逐题解析。';
-    showScreen('zone');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }
-
-  function startQuiz() {
-    state = {
-      v: 1, zone: current.slug,
-      paper: buildPaper(current), answers: {}, idx: 0,
-      startedAt: Date.now(), submitted: false
-    };
-    save();
-    showScreen('quiz');
-    renderQuestion();
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    showScreen('start');
   }
 
   /* ───────── 答题 ───────── */
@@ -407,36 +348,31 @@
       });
     });
 
-    // 分展区：只在「综合挑战」时显示（单展区全是同一个展区，没必要）
+    // 本次抽到的 10 个展区，各对几题（每区 1 道 → ✓ / ✗）
     var zonesEl = $('#r-zones');
-    if (current && current.all) {
-      var zonesHtml = '';
-      META.zones.forEach(function (zone) {
-        var items = [];
-        for (var i = 0; i < TOTAL; i++) if (state.paper[i].zone === zone.name) items.push(i);
-        if (!items.length) return;
-        var ok = 0;
-        items.forEach(function (i) {
-          var q = BY_ID[state.paper[i].id];
-          var sel = answerOf(i);
-          if (sel !== null && state.paper[i].order[sel] === q.ans) ok++;
-        });
-        var pct = ok / items.length * 100;
-        var cls = ok === 0 ? 'zero' : (ok < items.length ? 'partial' : '');
-        zonesHtml += '<div class="zone-row"><span class="zname">' + esc(zone.name) + '</span>' +
-          '<span class="zone-bar"><i class="' + cls + '" style="width:' + (pct || 0).toFixed(0) + '%"></i></span>' +
-          '<span class="znum">' + ok + '/' + items.length + '</span></div>';
-      });
-      zonesEl.innerHTML = zonesHtml;
-      zonesEl.hidden = false;
-    } else {
-      zonesEl.innerHTML = '';
-      zonesEl.hidden = true;
+    var zonesHtml = '';
+    META.zones.forEach(function (zone) {
+      var idx = -1;
+      for (var i = 0; i < TOTAL; i++) if (state.paper[i].zone === zone.name) { idx = i; break; }
+      if (idx === -1) return;
+      var self = state.paper[idx];
+      var q = BY_ID[self.id];
+      var sel = answerOf(idx);
+      var ok = (sel !== null && self.order[sel] === q.ans) ? 1 : 0;
+      zonesHtml += '<div class="zone-row"><span class="zname">' + esc(zone.name) + '</span>' +
+        '<span class="zone-bar"><i class="' + (ok ? '' : 'zero') + '" style="width:' + (ok * 100) + '%"></i></span>' +
+        '<span class="znum">' + (ok ? '✓' : '✗') + '</span></div>';
+    });
+    var skipped = META.zones.filter(function (zone) {
+      return !state.paper.some(function (p) { return p.zone === zone.name; });
+    }).map(function (zone) { return zone.name; });
+    if (skipped.length) {
+      zonesHtml += '<p class="zones-note">本次未抽到：' + esc(skipped.join('、')) + '（每次随机换 2 个展区）</p>';
     }
+    zonesEl.innerHTML = zonesHtml;
+    zonesEl.hidden = false;
 
-    $('#r-lock').textContent = (current && current.all)
-      ? '成绩已记录，综合挑战不能再次作答；各展区二维码仍可分别作答'
-      : '成绩已记录，本展区不能再次作答；可以再扫其他展区的二维码';
+    if (!storageOk) toast('浏览器未允许保存进度，刷新后可能丢失');
 
     renderReview();
   }
@@ -475,7 +411,7 @@
 
   /* ───────── 屏幕切换 ───────── */
   function showScreen(name) {
-    ['home', 'zone', 'quiz', 'result'].forEach(function (n) {
+    ['start', 'quiz', 'result'].forEach(function (n) {
       $('#screen-' + n).hidden = (n !== name);
     });
   }
@@ -539,14 +475,6 @@
     $('#m-cancel').addEventListener('click', closeConfirm);
     $('#m-ok').addEventListener('click', submit);
 
-    // 首页选展区
-    $('#screen-home').addEventListener('click', function (e) {
-      var btn = e.target.closest ? e.target.closest('.zbtn') : null;
-      if (!btn) return;
-      var slug = btn.id === 'zone-all' ? ALL_ZONE.slug : btn.dataset.slug;
-      if (ZONE_BY_SLUG[slug]) openZone(ZONE_BY_SLUG[slug], false);
-    });
-
     $('#q-opts').addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.opt') : null;
       if (!btn) return;
@@ -582,28 +510,16 @@
 
   /* ───────── 启动 ───────── */
   function boot() {
-    var zParam = /[?&]z=([a-z0-9]+)/i.exec(location.search);
-    var zone = zParam ? ZONE_BY_SLUG[zParam[1].toLowerCase()] : null;
-
-    // 工作人员重置：?reset=1 清当前展区；不带 z 时清空全部展区记录
+    // 工作人员重置：?reset=1
     if (/[?&]reset=1/.test(location.search)) {
-      try {
-        if (zone) localStorage.removeItem(keyOf(zone.slug));
-        else {
-          ZONES.concat([ALL_ZONE]).forEach(function (z) { localStorage.removeItem(keyOf(z.slug)); });
-        }
-      } catch (e) {}
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      // 清完把参数去掉，免得刷新页面又清一次
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
     }
-
     initStars();
     bind();
-
-    if (zone) {
-      openZone(zone, true);
-    } else {
-      renderHome();
-      showScreen('home');
-    }
+    enter();
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   boot();

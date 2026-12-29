@@ -7,6 +7,8 @@
  7 题干  8 选项A  9 选项B  10 选项C  11 选项D
  12 正确答案  13 正确答案内容  14 答案解析  15 答案落点（展项）
 
+抽题规则：12 个展区里随机抽 10 个，每个展区各出 1 题（每馆最多 1 题，2 个展区不出）。
+
 用法：
   python3 scripts/build_bank.py
 改题：编辑 xlsx 后重跑本脚本，再提交推送。
@@ -26,23 +28,6 @@ HALL = "公共安全体验馆"
 # 每次抽题总数 & 每题分值（10 题 × 10 分 = 满分 100）
 TEST_SIZE = 10
 PER_SCORE = 10
-
-# 每个展区一个二维码，slug 是网址参数：?z=slug
-SLUG = {
-    "模拟水炮灭火": "shuipao",
-    "用电安全": "yongdian",
-    "交通安全": "jiaotong",
-    "国防科普": "guofang",
-    "电信诈骗": "zhapian",
-    "生命健康": "shengming",
-    "燃气安全": "ranqi",
-    "防溺水": "nishui",
-    "烟雾模拟": "yanwu",
-    "消防安全": "xiaofang",
-    "自然灾害": "zaihai",
-    "校园安全": "xiaoyuan",
-}
-ALL = {"name": "综合挑战", "slug": "quanbu"}  # 不指定展区：12 个展区混着抽
 
 # 列位置（0 起）
 COL = {
@@ -118,35 +103,27 @@ def main():
             print("  -", p)
         raise SystemExit(1)
 
-    missing = [z for z in order if z not in SLUG]
-    if missing:
-        raise SystemExit("以下展区还没配 slug：" + "、".join(missing))
-    unused = [z for z in SLUG if z not in order]
-    if unused:
-        raise SystemExit("slug 表里有题库中不存在的展区：" + "、".join(unused))
-
-    for z in order:
-        if len(bank[z]) < TEST_SIZE:
-            raise SystemExit(f"{z} 只有 {len(bank[z])} 题，不够抽 {TEST_SIZE} 题")
+    # 规则是「随机抽 TEST_SIZE 个展区、每区 1 题」→ 展区数不能少于抽题数，每个展区至少 1 题
+    if len(order) < TEST_SIZE:
+        raise SystemExit(f"题库只有 {len(order)} 个展区，不够抽 {TEST_SIZE} 个不同展区各 1 题")
+    empty = [z for z in order if not bank[z]]
+    if empty:
+        raise SystemExit("以下展区没有题：" + "、".join(empty))
 
     meta = {
         "hall": HALL,
         "testSize": TEST_SIZE,
         "perScore": PER_SCORE,
-        "allSlug": ALL["slug"],
-        "allName": ALL["name"],
-        "zones": [{"name": z, "slug": SLUG[z], "count": len(bank[z])} for z in order],
+        "zones": [{"name": z, "count": len(bank[z])} for z in order],
     }
     payload = "window.QUIZ_DATA = " + json.dumps({"meta": meta, "bank": bank}, ensure_ascii=False, indent=1) + ";\n"
     OUT.write_text(payload, encoding="utf-8")
 
     total = sum(len(v) for v in bank.values())
     print(f"已写入 {OUT}（{len(payload.encode('utf-8')) // 1024} KB）")
-    print(f"总题数 {total}，展区 {len(order)} 个，每次抽 {TEST_SIZE} 题，每题 {PER_SCORE} 分")
+    print(f"总题数 {total}，展区 {len(order)} 个，每次抽 {TEST_SIZE} 个展区 × 每区 1 题（{len(order) - TEST_SIZE} 个展区不出），每题 {PER_SCORE} 分")
     for z in order:
-        diffs = collections.Counter(q["diff"] for q in bank[z])
-        print(f"  {z:<8} {len(bank[z]):>3} 题  ?z={SLUG[z]:<9} 难度 {dict(diffs)}")
-    print(f"  {ALL['name']}  ?z={ALL['slug']}  从全部 {total} 题里随机抽")
+        print(f"  {z:<8} {len(bank[z]):>3} 题")
     print("难度分布:", dict(collections.Counter(q["diff"] for v in bank.values() for q in v)))
 
 
